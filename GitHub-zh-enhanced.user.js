@@ -1,19 +1,12 @@
 // ==UserScript==
-// @name         GitHub 中文增强版（基于 GitHub Internationalization）
-// @name:zh-CN   GitHub 中文增强版
-// @namespace    https://github.com/JiGuroLGC/BetterVia
-// @version      1.0.0
-// @description  使用原项目中文词库，增量翻译 GitHub 界面文本和常用无障碍属性。
-// @description:zh-CN 使用原项目中文词库，增量翻译 GitHub 界面文本和常用无障碍属性。
-// @author       ChatGPT
+// @name         GitHub 中文增强版
+// @version      1.1.0
+// @description  使用中文词库增量翻译 GitHub 界面文本和常用无障碍属性，兼容 Safari Userscripts。
 // @match        https://github.com/*
 // @match        https://gist.github.com/*
-// @grant        GM_getResourceText
 // @grant        GM_xmlhttpRequest
-// @resource     zh-CN https://www.github-zh.com/raw-githubusercontent/k1995/github-i18n-plugin/master/locales/zh-CN.json?v=20240617
-// @connect      www.github-zh.com
+// @inject-into  content
 // @run-at       document-idle
-// @license      MIT
 // ==/UserScript==
 
 (() => {
@@ -63,15 +56,46 @@
       .toLocaleLowerCase('en-US');
   }
 
-  function loadLocale() {
+  function loadLocale(onComplete) {
+    let completed = false;
+    const finish = () => {
+      if (completed) return;
+      completed = true;
+      onComplete();
+    };
+
     try {
-      const raw = GM_getResourceText('zh-CN');
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.dict && typeof parsed.dict === 'object') {
-        locale = parsed;
-      }
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: 'https://raw.githubusercontent.com/k1995/github-i18n-plugin/master/locales/zh-CN.json',
+        timeout: 20000,
+        onload(response) {
+          try {
+            if (response.status >= 200 && response.status < 300) {
+              const parsed = JSON.parse(response.responseText);
+              if (parsed && parsed.dict && typeof parsed.dict === 'object') {
+                locale = parsed;
+              }
+            } else {
+              console.warn('[GitHub 中文增强版] 中文词库请求失败，HTTP 状态：', response.status);
+            }
+          } catch (error) {
+            console.warn('[GitHub 中文增强版] 中文词库解析失败，将仅运行基础功能。', error);
+          }
+          finish();
+        },
+        onerror(error) {
+          console.warn('[GitHub 中文增强版] 中文词库网络请求失败，将仅运行基础功能。', error);
+          finish();
+        },
+        ontimeout() {
+          console.warn('[GitHub 中文增强版] 中文词库请求超时，将仅运行基础功能。');
+          finish();
+        }
+      });
     } catch (error) {
-      console.warn('[GitHub 中文增强版] 中文词库加载失败，将仅运行基础功能。', error);
+      console.warn('[GitHub 中文增强版] 无法启动中文词库请求，将仅运行基础功能。', error);
+      finish();
     }
   }
 
@@ -313,9 +337,10 @@
   }
 
   function start() {
-    loadLocale();
-    runFullPass();
-    installObserver();
+    loadLocale(() => {
+      runFullPass();
+      installObserver();
+    });
 
     let lastUrl = location.href;
     const checkUrl = () => {
@@ -337,3 +362,4 @@
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start, { once: true });
 })();
+[exit status 0]
