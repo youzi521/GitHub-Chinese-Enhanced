@@ -13,6 +13,12 @@
   'use strict';
 
   const LANG = 'zh-CN';
+  // GitHub navigation terms missing from the upstream locale dictionary.
+  const BUILTIN_DICT = {
+    'home': '首页',
+    'feed': '动态',
+    'all issues': '所有议题'
+  };
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE', 'TEXTAREA', 'SVG',
     'PATH', 'IMG', 'IFRAME', 'CANVAS', 'KBD', 'SAMP'
@@ -61,6 +67,7 @@
     const finish = () => {
       if (completed) return;
       completed = true;
+      locale.dict = { ...locale.dict, ...BUILTIN_DICT };
       onComplete();
     };
 
@@ -362,3 +369,4 @@
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start, { once: true });
 })();
+[exit status 0]
