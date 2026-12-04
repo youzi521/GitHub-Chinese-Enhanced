@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         GitHub Chinese Enhanced
-// @version      1.1.1
+// @version      1.2.0
 // @description  Translate GitHub interface text into Simplified Chinese.
 // @match        https://github.com/*
 // @match        https://gist.github.com/*
@@ -15,9 +15,15 @@
   const LANG = 'zh-CN';
   // GitHub navigation terms missing from the upstream locale dictionary.
   const BUILTIN_DICT = {
-    'home': '首页',
-    'feed': '动态',
-    'all issues': '所有议题'
+    'home':'首页','feed':'动态','all issues':'所有议题','dashboard':'控制面板','repositories':'仓库','your repositories':'你的仓库','your projects':'你的项目','your teams':'你的团队','explore':'探索','marketplace':'市场','sponsors':'赞助者','notifications':'通知',
+    'issues':'议题','pull requests':'拉取请求','pull request':'拉取请求','code':'代码','actions':'操作','projects':'项目','wiki':'维基','security':'安全','insights':'洞察','settings':'设置','discussions':'讨论',
+    'create new':'新建','new issue':'新建议题','new pull request':'新建拉取请求','open':'开启','closed':'已关闭','merged':'已合并','draft':'草稿','close issue':'关闭议题','reopen issue':'重新开启议题','edit':'编辑','delete':'删除','save':'保存','cancel':'取消','submit':'提交','update':'更新',
+    'search':'搜索','search or jump to…':'搜索或跳转到…','filter':'筛选','sort':'排序','clear':'清除','apply':'应用','view all':'查看全部','show more':'显示更多','show less':'收起','load more':'加载更多','copy':'复制','copied':'已复制','copy link':'复制链接','permalink':'永久链接','share':'分享','download':'下载','upload files':'上传文件','add file':'添加文件','create new file':'创建新文件','go to file':'跳转到文件',
+    'commits':'提交记录','commit':'提交','branches':'分支','tags':'标签','releases':'发行版本','contributors':'贡献者','watch':'关注','unwatch':'取消关注','star':'星标','unstar':'取消星标','fork':'复刻','pin':'置顶','unpin':'取消置顶','labels':'标签','milestones':'里程碑','assignees':'负责人','assign yourself':'指派给自己',
+    'add a comment':'添加评论','leave a comment':'发表评论','write':'编写','preview':'预览','comment':'评论','comments':'评论','review':'审查','approve':'批准','request changes':'请求修改','changes requested':'需要修改','checks':'检查','files changed':'已更改文件','conversation':'对话','activity':'活动','timeline':'时间线','participants':'参与者','author':'作者','assignee':'负责人','maintainer':'维护者','member':'成员','members':'成员','organization':'组织','organizations':'组织','people':'人员','teams':'团队',
+    'repository':'仓库','public':'公开','private':'私有','internal':'内部','visibility':'可见性','general':'常规','access':'访问权限','collaborators':'协作者','webhooks':'网络钩子','integrations':'集成','applications':'应用','billing':'账单','password':'密码','email':'电子邮件','profile':'个人资料','account':'账户','appearance':'外观','accessibility':'无障碍','language':'语言','theme':'主题','light':'浅色','dark':'深色','system':'跟随系统','enabled':'已启用','disabled':'已禁用','enable':'启用','disable':'禁用',
+    'more':'更多','less':'更少','today':'今天','yesterday':'昨天','just now':'刚刚','verified':'已验证','unverified':'未验证','required':'必填','optional':'可选','loading':'正在加载','retry':'重试','success':'成功','failed':'失败','error':'错误','warning':'警告','no results':'没有结果','no description':'暂无描述','nothing to show':'暂无内容','you have no notifications':'你没有通知',
+    'sign in':'登录','sign out':'退出登录','sign up':'注册','new':'新建','back':'返回','next':'下一步','previous':'上一步','continue':'继续','done':'完成','close':'关闭','open in new tab':'在新标签页中打开','copy to clipboard':'复制到剪贴板','manage cookies':'管理 Cookie','terms':'条款','privacy':'隐私','status':'服务状态','docs':'文档','contact':'联系','help':'帮助','support':'支持','community':'社区'
   };
   const SKIP_TAGS = new Set([
     'SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE', 'TEXTAREA', 'SVG',
