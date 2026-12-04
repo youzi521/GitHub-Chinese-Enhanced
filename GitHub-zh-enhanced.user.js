@@ -1,0 +1,339 @@
+// ==UserScript==
+// @name         GitHub 中文增强版（基于 GitHub Internationalization）
+// @name:zh-CN   GitHub 中文增强版
+// @namespace    https://github.com/JiGuroLGC/BetterVia
+// @version      1.0.0
+// @description  使用原项目中文词库，增量翻译 GitHub 界面文本和常用无障碍属性。
+// @description:zh-CN 使用原项目中文词库，增量翻译 GitHub 界面文本和常用无障碍属性。
+// @author       ChatGPT
+// @match        https://github.com/*
+// @match        https://gist.github.com/*
+// @grant        GM_getResourceText
+// @grant        GM_xmlhttpRequest
+// @resource     zh-CN https://www.github-zh.com/raw-githubusercontent/k1995/github-i18n-plugin/master/locales/zh-CN.json?v=20240617
+// @connect      www.github-zh.com
+// @run-at       document-idle
+// @license      MIT
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const LANG = 'zh-CN';
+  const SKIP_TAGS = new Set([
+    'SCRIPT', 'STYLE', 'NOSCRIPT', 'CODE', 'PRE', 'TEXTAREA', 'SVG',
+    'PATH', 'IMG', 'IFRAME', 'CANVAS', 'KBD', 'SAMP'
+  ]);
+  const SKIP_SELECTOR = [
+    '#readme',
+    '#file-name-editor-breadcrumb',
+    '#StickyHeader',
+    '#sticky-file-name-id',
+    '#sticky-breadcrumb',
+    '.markdown-body',
+    '.blob-code',
+    '.CodeMirror',
+    '.cm-editor',
+    '.react-code-lines',
+    '.js-navigation-container',
+    '.PRIVATE_TreeView-item',
+    '.react-tree-show-tree-items',
+    '.js-path-segment',
+    '.final-path',
+    '.topic-tag',
+    '.repo',
+    '.repo-list',
+    '.search-match',
+    '.search-input-container',
+    '[data-testid="readme"]',
+    '[contenteditable="true"]'
+  ].join(',');
+
+  let locale = { css: [], dict: {} };
+  let observer;
+  let scheduled = false;
+  const pendingRoots = new Set();
+  const translatedCache = new Map();
+
+  function normalize(value) {
+    return String(value ?? '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLocaleLowerCase('en-US');
+  }
+
+  function loadLocale() {
+    try {
+      const raw = GM_getResourceText('zh-CN');
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.dict && typeof parsed.dict === 'object') {
+        locale = parsed;
+      }
+    } catch (error) {
+      console.warn('[GitHub 中文增强版] 中文词库加载失败，将仅运行基础功能。', error);
+    }
+  }
+
+  function isSkipped(node) {
+    const el = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+    if (!el) return true;
+    if (el.isContentEditable) return true;
+    if (SKIP_TAGS.has(el.tagName)) return true;
+    return Boolean(el.closest?.(SKIP_SELECTOR));
+  }
+
+  function translateTextNode(node) {
+    if (!node || node.nodeType !== Node.TEXT_NODE || isSkipped(node)) return;
+    const original = node.nodeValue;
+    if (!original || !original.trim()) return;
+
+    const key = normalize(original);
+    const translated = locale.dict[key];
+    if (typeof translated !== 'string' || !translated || translated === original) return;
+
+    // 保留原始空白，避免破坏按钮、菜单和标签的排版。
+    const leading = original.match(/^\s*/)?.[0] ?? '';
+    const trailing = original.match(/\s*$/)?.[0] ?? '';
+    const nextValue = leading + translated + trailing;
+    if (node.nodeValue !== nextValue) node.nodeValue = nextValue;
+  }
+
+  const TRANSLATABLE_ATTRIBUTES = [
+    'aria-label',
+    'title',
+    'placeholder',
+    'data-confirm',
+    'data-disable-with'
+  ];
+
+  function translateAttributes(el) {
+    if (!(el instanceof Element) || isSkipped(el)) return;
+
+    for (const attr of TRANSLATABLE_ATTRIBUTES) {
+      const original = el.getAttribute(attr);
+      if (!original) continue;
+      const translated = locale.dict[normalize(original)];
+      if (typeof translated === 'string' && translated && translated !== original) {
+        el.setAttribute(attr, translated);
+      }
+    }
+
+    if (el instanceof HTMLInputElement || el instanceof HTMLButtonElement) {
+      if (['button', 'submit', 'reset'].includes(el.type) || el instanceof HTMLButtonElement) {
+        const original = el.value;
+        const translated = locale.dict[normalize(original)];
+        if (original && typeof translated === 'string' && translated !== original) {
+          el.value = translated;
+        }
+      }
+    }
+  }
+
+  function translateRoot(root) {
+    if (!root) return;
+    if (root.nodeType === Node.TEXT_NODE) {
+      translateTextNode(root);
+      return;
+    }
+    if (root.nodeType !== Node.ELEMENT_NODE && root !== document) return;
+
+    const start = root === document ? document.body : root;
+    if (!start || isSkipped(start)) return;
+
+    if (start instanceof Element) translateAttributes(start);
+
+    const walker = document.createTreeWalker(
+      start,
+      NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+      {
+        acceptNode(node) {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            if (isSkipped(node)) return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_SKIP;
+          }
+          return isSkipped(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+        }
+      }
+    );
+
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        translateTextNode(node);
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        translateAttributes(node);
+      }
+    }
+  }
+
+  function applyCssTranslations() {
+    if (!Array.isArray(locale.css)) return;
+    for (const rule of locale.css) {
+      if (!rule || typeof rule.selector !== 'string' || typeof rule.key !== 'string') continue;
+      // 不执行词库提供的 HTML 注入规则，避免远程词库内容被当作 HTML 执行。
+      if (rule.key === '!html') continue;
+      try {
+        document.querySelectorAll(rule.selector).forEach((el) => {
+          if (rule.key === 'textContent') {
+            const replacement = String(rule.replacement ?? '');
+            if (el.textContent !== replacement) el.textContent = replacement;
+          } else if (['placeholder', 'aria-label', 'title', 'value'].includes(rule.key)) {
+            el.setAttribute(rule.key, String(rule.replacement ?? ''));
+          }
+        });
+      } catch (error) {
+        console.debug('[GitHub 中文增强版] 跳过无效 CSS 词库规则：', rule.selector, error);
+      }
+    }
+  }
+    function formatRelativeTime(el) {
+    const datetime = el.getAttribute('datetime');
+    if (!datetime) return;
+    const timestamp = Date.parse(datetime);
+    if (!Number.isFinite(timestamp)) return;
+
+    const seconds = Math.round((timestamp - Date.now()) / 1000);
+    const units = [
+      ['year', 31536000],
+      ['month', 2592000],
+      ['week', 604800],
+      ['day', 86400],
+      ['hour', 3600],
+      ['minute', 60],
+      ['second', 1]
+    ];
+    const formatter = new Intl.RelativeTimeFormat('zh-CN', { numeric: 'auto' });
+    const [unit, size] = units.find(([, size]) => Math.abs(seconds) >= size) || units[units.length - 1];
+    const output = formatter.format(Math.round(seconds / size), unit);
+
+    if (el.shadowRoot) {
+      if (el.shadowRoot.textContent !== output) el.shadowRoot.textContent = output;
+    } else if (el.textContent !== output) {
+      el.textContent = output;
+    }
+  }
+
+  function localizeTimes(root = document) {
+    if (root instanceof Element && root.matches('relative-time')) formatRelativeTime(root);
+    root.querySelectorAll?.('relative-time').forEach(formatRelativeTime);
+  }
+
+  function queueRoot(root) {
+    if (!root) return;
+    pendingRoots.add(root);
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      const roots = [...pendingRoots];
+      pendingRoots.clear();
+
+      const elements = roots.filter((n) => n.nodeType === Node.ELEMENT_NODE);
+      const reduced = elements.filter((el) => !elements.some((other) => other !== el && other.contains(el)));
+      roots.filter((n) => n.nodeType === Node.TEXT_NODE).forEach(translateTextNode);
+      reduced.forEach((el) => {
+        translateRoot(el);
+        localizeTimes(el);
+      });
+    });
+  }
+
+  function installObserver() {
+    if (observer) observer.disconnect();
+    observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === 'childList') {
+          record.addedNodes.forEach(queueRoot);
+        } else if (record.type === 'attributes') {
+          queueRoot(record.target);
+        }
+      }
+    });
+
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['placeholder', 'aria-label', 'title', 'data-confirm', 'data-disable-with']
+    });
+  }
+
+  function translateRepositoryDescription() {
+    if (!/^\/[^/]+\/[^/]+\/?$/.test(location.pathname)) return;
+    const description = document.querySelector('.repository-content .f4');
+    if (!description || description.querySelector('[data-ghzh-translate]')) return;
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = '翻译项目简介';
+    button.dataset.ghzhTranslate = 'true';
+    button.style.cssText = 'margin-top:6px;padding:2px 7px;border:1px solid var(--borderColor-default);border-radius:6px;background:transparent;color:var(--fgColor-accent);font-size:12px;cursor:pointer;';
+    description.append(document.createElement('br'), button);
+
+    button.addEventListener('click', () => {
+      const text = [...description.childNodes]
+        .filter((n) => n !== button && !(n.nodeType === Node.ELEMENT_NODE && n.tagName === 'BR'))
+        .map((n) => n.textContent || '')
+        .join(' ')
+        .trim();
+      if (!text) return;
+
+      button.disabled = true;
+      button.textContent = '正在请求翻译…';
+      const repoId = document.querySelector('meta[name="octolytics-dimension-repository_id"]')?.content || '';
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: 'https://www.github-zh.com/translate?i=' + encodeURIComponent(repoId) + '&q=' + encodeURIComponent(text),
+        onload(response) {
+          if (response.status >= 200 && response.status < 300) {
+            const result = document.createElement('span');
+            result.textContent = response.responseText;
+            result.style.cssText = 'display:block;margin-top:6px;font-size:13px;';
+            description.append(result);
+            button.textContent = '已翻译';
+          } else {
+            button.disabled = false;
+            button.textContent = '翻译项目简介（重试）';
+          }
+        },
+        onerror() {
+          button.disabled = false;
+          button.textContent = '翻译项目简介（重试）';
+        }
+      });
+    });
+  }
+
+  function runFullPass() {
+    applyCssTranslations();
+    translateRoot(document);
+    localizeTimes(document);
+    translateRepositoryDescription();
+  }
+
+  function start() {
+    loadLocale();
+    runFullPass();
+    installObserver();
+
+    let lastUrl = location.href;
+    const checkUrl = () => {
+      if (location.href === lastUrl) return;
+      lastUrl = location.href;
+      queueRoot(document.body);
+      setTimeout(() => {
+        applyCssTranslations();
+        translateRepositoryDescription();
+        localizeTimes(document);
+      }, 100);
+    };
+    window.addEventListener('popstate', checkUrl);
+    window.addEventListener('turbo:load', checkUrl);
+    window.addEventListener('pjax:end', checkUrl);
+    setInterval(checkUrl, 800);
+  }
+
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start, { once: true });
+})();
