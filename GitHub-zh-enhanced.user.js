@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         GitHub 中文增强版
-// @version      1.1.0
-// @description  使用中文词库增量翻译 GitHub 界面文本和常用无障碍属性，兼容 Safari Userscripts。
+// @name         GitHub Chinese Enhanced
+// @version      1.1.1
+// @description  Translate GitHub interface text into Simplified Chinese.
 // @match        https://github.com/*
 // @match        https://gist.github.com/*
 // @grant        GM_xmlhttpRequest
