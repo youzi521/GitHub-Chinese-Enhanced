@@ -362,4 +362,3 @@
   if (document.body) start();
   else document.addEventListener('DOMContentLoaded', start, { once: true });
 })();
-[exit status 0]
